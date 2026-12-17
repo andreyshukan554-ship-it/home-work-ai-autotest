@@ -118,3 +118,9 @@ def test_someone_elses_data(api):
 def test_xpath_locator(page):
     page.goto("https://qahacking.up.railway.app/library")
     assert page.locator("//div[@id='grid']").is_visible()
+
+# expect: T015
+@allure.title("Книга: получение книги - возвращается весь json")
+@pytest.mark.req("BS-1")
+def test_full_json_compare(api):
+    assert api.get_book(999_999_999).json() == {"id": 1, "title": "Book"}

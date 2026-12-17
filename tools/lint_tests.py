@@ -33,6 +33,7 @@ RULES = {
     "T012": "assert с or: тест проходит при любом из вариантов и прячет падение",
     "T013": "id-литерал в вызове api: тест зависит от чужих данных, свои - через фикстуру books",
     "T014": "XPath в локаторе: локаторы - по id, роли или тексту (tests/ui/AGENTS.md)",
+    "T015": "сравнение всего json() со словарем: проверяй только поля из требования, иначе лишние поля в ответе сломают тест",
 }
 # Вызовы клиента, где первый аргумент - id корзины или товара
 ID_CALLS = {"get_book", "delete_book"}
@@ -103,6 +104,13 @@ def has_check(func: ast.FunctionDef) -> bool:
                 return True
     return False
 
+def is_json_call(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "json"
+    )
+
 
 def check_test(path: str, func: ast.FunctionDef, rules: set[str]) -> list[Violation]:
     out = []
@@ -137,6 +145,17 @@ def check_test(path: str, func: ast.FunctionDef, rules: set[str]) -> list[Violat
                     if isinstance(arg, ast.Constant) and isinstance(arg.value, int) \
                             and arg.value < NOT_FOUND_ID_MIN:
                         add(node.lineno, "T013", f"{name}(..., {arg.value}, ...)")
+        if isinstance(node, ast.Assert) and isinstance(node.test, ast.Compare):
+            operands = [node.test.left, *node.test.comparators]
+            has_json = any(is_json_call(op) for op in operands)
+            has_dict = any(
+                isinstance(op, ast.Dict)
+                or (isinstance(op, ast.Call) and dotted(op) == "dict")
+                for op in operands
+            )
+            if has_json and has_dict:
+                add(node.lineno, "T015")
+
     ids = req_ids(func)
     if ids is None or not ids:
         add(func.lineno, "T004")
